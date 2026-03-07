@@ -1,0 +1,7 @@
+{
+  "name": "MSME AI Bazaar",
+  "description": "A futuristic AI-powered business directory for Indian MSMEs featuring an interactive AI-Bazaar and Agent Marketplace.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}
