@@ -193,10 +193,62 @@ const Tooltip = ({ children, text }: { children: React.ReactNode; text: string; 
 };
 
 const NeoCard = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
-  <div className={`bg-glass rounded-3xl p-8 shadow-[0_20px_50px_rgba(0,0,0,0.5)] hover:border-brand-blue/40 hover:shadow-brand-blue/10 transition-all duration-700 group relative overflow-hidden ${className}`}>
+  <motion.div 
+    whileHover={{ y: -5 }}
+    transition={{ type: "spring", stiffness: 400, damping: 30 }}
+    className={`bg-glass rounded-3xl p-8 shadow-[0_20px_50px_rgba(0,0,0,0.5)] hover:border-brand-blue/40 hover:shadow-brand-blue/10 transition-all duration-700 group relative overflow-hidden ${className}`}
+  >
     {children}
-  </div>
+  </motion.div>
 );
+
+const useTTS = () => {
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const speak = async (text: string) => {
+    if (isSpeaking) {
+      audioRef.current?.pause();
+      setIsSpeaking(false);
+      return;
+    }
+    
+    setIsSpeaking(true);
+    try {
+      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+      const response = await ai.models.generateContent({
+        model: "gemini-2.5-flash-preview-tts",
+        contents: [{ parts: [{ text: `Say clearly and professionally: ${text}` }] }],
+        config: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: 'Kore' },
+            },
+          },
+        },
+      });
+
+      const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (base64Audio) {
+        if (audioRef.current) {
+          audioRef.current.pause();
+        }
+        const audio = new Audio(`data:audio/mp3;base64,${base64Audio}`);
+        audioRef.current = audio;
+        audio.onended = () => setIsSpeaking(false);
+        await audio.play();
+      } else {
+        setIsSpeaking(false);
+      }
+    } catch (error) {
+      console.error("TTS Error:", error);
+      setIsSpeaking(false);
+    }
+  };
+
+  return { speak, isSpeaking };
+};
 
 const SectionHeader = ({ title, icon: Icon, subtitle, tooltip }: { title: string; icon: any; subtitle?: string; tooltip?: string }) => (
   <div className="flex flex-col mb-8">
@@ -219,41 +271,56 @@ const BusinessCard: React.FC<{
   onClick: () => void;
   isFavorite: boolean;
   onToggleFavorite: (e: React.MouseEvent) => void;
-}> = ({ business, onClick, isFavorite, onToggleFavorite }) => (
-  <motion.div
-    layout
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    exit={{ opacity: 0, scale: 0.9 }}
-    whileHover={{ y: -10, scale: 1.01 }}
-    transition={{ type: "spring", stiffness: 400, damping: 25 }}
-    onClick={onClick}
-    className="bg-zinc-950/80 border border-white/5 rounded-3xl overflow-hidden group hover:border-brand-blue/50 hover:shadow-[0_20px_50px_rgba(0,102,255,0.15)] transition-colors duration-500 shadow-2xl cursor-pointer relative backdrop-blur-md"
-  >
-    <div className="relative aspect-video overflow-hidden">
-      <img 
-        src={business.image} 
-        alt={business.name} 
-        className="w-full h-full object-cover group-hover:scale-110 group-hover:-translate-y-2 transition-transform duration-700 ease-out"
-        referrerPolicy="no-referrer"
-      />
-      {/* Subtle background gradient shift on hover */}
-      <div className="absolute inset-0 bg-gradient-to-br from-brand-blue/0 via-transparent to-brand-cyan/0 opacity-0 group-hover:opacity-100 group-hover:from-brand-blue/10 group-hover:to-brand-cyan/10 transition-all duration-700 pointer-events-none" />
-      
-      <div className="absolute top-4 left-4 z-10">
-        <Tooltip text={isFavorite ? "Remove from Favorites" : "Add to Favorites"}>
-          <button
-            onClick={onToggleFavorite}
-            className={`p-2.5 rounded-2xl backdrop-blur-xl border transition-all ${
-              isFavorite 
-              ? 'bg-rose-500/20 border-rose-500 text-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.4)]' 
-              : 'bg-black/50 border-white/10 text-white hover:bg-rose-500/20 hover:border-rose-500 hover:text-rose-500'
-            }`}
-          >
-            <Heart className={`w-4 h-4 ${isFavorite ? 'fill-rose-500' : ''}`} />
-          </button>
-        </Tooltip>
-      </div>
+}> = ({ business, onClick, isFavorite, onToggleFavorite }) => {
+  const { speak, isSpeaking } = useTTS();
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.9 }}
+      whileHover={{ y: -12, scale: 1.02, rotateZ: 0.5 }}
+      transition={{ type: "spring", stiffness: 300, damping: 20 }}
+      onClick={onClick}
+      className="bg-zinc-950/80 border border-white/5 rounded-3xl overflow-hidden group hover:border-brand-blue/50 hover:shadow-[0_30px_60px_rgba(0,102,255,0.2)] transition-colors duration-500 shadow-2xl cursor-pointer relative backdrop-blur-md"
+    >
+      <div className="relative aspect-video overflow-hidden">
+        <img 
+          src={business.image} 
+          alt={business.name} 
+          className="w-full h-full object-cover group-hover:scale-110 group-hover:-translate-y-2 transition-transform duration-700 ease-out"
+          referrerPolicy="no-referrer"
+        />
+        {/* Subtle background gradient shift on hover */}
+        <div className="absolute inset-0 bg-gradient-to-br from-brand-blue/0 via-transparent to-brand-cyan/0 opacity-0 group-hover:opacity-100 group-hover:from-brand-blue/10 group-hover:to-brand-cyan/10 transition-all duration-700 pointer-events-none" />
+        
+        <div className="absolute top-4 left-4 z-10 flex gap-2">
+          <Tooltip text={isFavorite ? "Remove from Favorites" : "Add to Favorites"}>
+            <button
+              onClick={onToggleFavorite}
+              className={`p-2.5 rounded-2xl backdrop-blur-xl border transition-all ${
+                isFavorite 
+                ? 'bg-rose-500/20 border-rose-500 text-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.4)]' 
+                : 'bg-black/50 border-white/10 text-white hover:bg-rose-500/20 hover:border-rose-500 hover:text-rose-500'
+              }`}
+            >
+              <Heart className={`w-4 h-4 ${isFavorite ? 'fill-rose-500' : ''}`} />
+            </button>
+          </Tooltip>
+          <Tooltip text={isSpeaking ? "Stop Listening" : "Listen to Summary"}>
+            <button
+              onClick={(e) => { e.stopPropagation(); speak(`${business.name} is a ${business.category} business located in ${business.location}. It has a growth rate of ${business.growth} and a rating of ${business.rating} stars.`); }}
+              className={`p-2.5 rounded-2xl backdrop-blur-xl border transition-all ${
+                isSpeaking 
+                ? 'bg-brand-cyan/20 border-brand-cyan text-brand-cyan shadow-[0_0_20px_rgba(0,255,255,0.4)]' 
+                : 'bg-black/50 border-white/10 text-white hover:bg-brand-cyan/20 hover:border-brand-cyan hover:text-brand-cyan'
+              }`}
+            >
+              <Volume2 className={`w-4 h-4 ${isSpeaking ? 'animate-pulse' : ''}`} />
+            </button>
+          </Tooltip>
+        </div>
       <div className="absolute top-4 right-4 bg-black/70 backdrop-blur-xl px-3 py-1.5 rounded-2xl border border-white/10 flex items-center gap-2">
         <Tooltip text="Growth Rate">
           <TrendingUp className="w-3.5 h-3.5 text-brand-cyan" />
@@ -290,38 +357,56 @@ const BusinessCard: React.FC<{
       </button>
     </div>
   </motion.div>
-);
+  );
+};
 
 // --- Modal Component ---
-const BusinessModal = ({ business, onClose }: { business: Business; onClose: () => void }) => (
-  <motion.div
-    initial={{ opacity: 0 }}
-    animate={{ opacity: 1 }}
-    exit={{ opacity: 0 }}
-    className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/90 backdrop-blur-2xl"
-    onClick={onClose}
-  >
+const BusinessModal = ({ business, onClose }: { business: Business; onClose: () => void }) => {
+  const { speak, isSpeaking } = useTTS();
+  
+  return (
     <motion.div
-      initial={{ scale: 0.9, y: 20 }}
-      animate={{ scale: 1, y: 0 }}
-      exit={{ scale: 0.9, y: 20 }}
-      className="bg-zinc-950 border border-white/10 w-full max-w-2xl rounded-[40px] overflow-hidden shadow-[0_30px_100px_rgba(0,0,0,1)] max-h-[90vh] overflow-y-auto relative"
-      onClick={(e) => e.stopPropagation()}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/90 backdrop-blur-2xl"
+      onClick={onClose}
     >
-      <div className="relative h-56 md:h-72">
-        <img 
-          src={business.image} 
-          alt={business.name} 
-          className="w-full h-full object-cover"
-          referrerPolicy="no-referrer"
-        />
-        <button 
-          onClick={onClose}
-          className="absolute top-6 right-6 p-3 bg-black/50 hover:bg-brand-blue text-white rounded-2xl backdrop-blur-xl transition-all z-20 border border-white/10"
-        >
-          <ChevronRight className="w-6 h-6 rotate-180" />
-        </button>
-        <div className="absolute bottom-0 left-0 right-0 p-6 md:p-10 bg-gradient-to-t from-zinc-950 via-zinc-950/60 to-transparent">
+      <motion.div
+        initial={{ scale: 0.9, y: 20 }}
+        animate={{ scale: 1, y: 0 }}
+        exit={{ scale: 0.9, y: 20 }}
+        className="bg-zinc-950 border border-white/10 w-full max-w-2xl rounded-[40px] overflow-hidden shadow-[0_30px_100px_rgba(0,0,0,1)] max-h-[90vh] overflow-y-auto relative"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="relative h-56 md:h-72">
+          <img 
+            src={business.image} 
+            alt={business.name} 
+            className="w-full h-full object-cover"
+            referrerPolicy="no-referrer"
+          />
+          <div className="absolute top-6 right-6 flex gap-3 z-20">
+            <Tooltip text={isSpeaking ? "Stop Listening" : "Listen to Summary"}>
+              <button 
+                onClick={() => speak(`${business.name} is a ${business.category} business located in ${business.location}. It has a growth rate of ${business.growth} and a rating of ${business.rating} stars.`)}
+                className={`p-3 rounded-2xl backdrop-blur-xl border transition-all ${
+                  isSpeaking 
+                  ? 'bg-brand-cyan/20 border-brand-cyan text-brand-cyan shadow-[0_0_20px_rgba(0,255,255,0.4)]' 
+                  : 'bg-black/50 border-white/10 text-white hover:bg-brand-cyan/20 hover:border-brand-cyan hover:text-brand-cyan'
+                }`}
+              >
+                <Volume2 className={`w-6 h-6 ${isSpeaking ? 'animate-pulse' : ''}`} />
+              </button>
+            </Tooltip>
+            <button 
+              onClick={onClose}
+              className="p-3 bg-black/50 hover:bg-brand-blue text-white rounded-2xl backdrop-blur-xl transition-all border border-white/10"
+            >
+              <ChevronRight className="w-6 h-6 rotate-180" />
+            </button>
+          </div>
+          <div className="absolute bottom-0 left-0 right-0 p-6 md:p-10 bg-gradient-to-t from-zinc-950 via-zinc-950/60 to-transparent">
           <div className="flex flex-wrap items-center gap-3 mb-4">
             <span className="px-4 py-1.5 bg-brand-blue text-white text-[10px] font-black uppercase tracking-[0.2em] rounded-full shadow-[0_0_15px_rgba(0,102,255,0.4)]">
               {business.category}
@@ -382,7 +467,8 @@ const BusinessModal = ({ business, onClose }: { business: Business; onClose: () 
       </div>
     </motion.div>
   </motion.div>
-);
+  );
+};
 
 // --- ChatBot Component ---
 const ChatBot = () => {
@@ -393,6 +479,7 @@ const ChatBot = () => {
   const [isVoiceMode, setIsVoiceMode] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { speak, isSpeaking } = useTTS();
 
   const MAX_CHARS = 500;
 
@@ -582,6 +669,14 @@ const ChatBot = () => {
                               {msg.text}
                             </ReactMarkdown>
                           </div>
+                          {msg.role === 'model' && (
+                            <button 
+                              onClick={() => speak(msg.text)}
+                              className={`mt-4 p-2 rounded-xl bg-white/5 hover:bg-brand-cyan/20 text-zinc-500 hover:text-brand-cyan transition-all border border-white/5 flex items-center gap-2 uppercase text-[8px] font-black tracking-widest ${isSpeaking ? 'animate-pulse text-brand-cyan border-brand-cyan/30' : ''}`}
+                            >
+                              <Volume2 className="w-3 h-3" /> {isSpeaking ? 'Speaking...' : 'Listen'}
+                            </button>
+                          )}
                         </div>
                       </motion.div>
                     ))}
@@ -701,6 +796,54 @@ const ChatBot = () => {
         <MessageSquare className="w-7 h-7 relative z-10" />
       </motion.button>
     </div>
+  );
+};
+
+const AIAgentCard = ({ agent, onShare }: { agent: AIAgent; onShare: () => void }) => {
+  const { speak, isSpeaking } = useTTS();
+  
+  return (
+    <motion.div 
+      layout
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.95 }}
+      whileHover={{ x: 5, backgroundColor: 'rgba(255,255,255,0.05)' }}
+      className="p-4 bg-zinc-800/40 rounded-2xl border border-zinc-800/50 hover:border-indigo-500/40 transition-all group cursor-pointer h-[120px] flex flex-col justify-center"
+    >
+      <div className="flex items-center justify-between gap-4 mb-2">
+        <div className="flex items-center gap-4 min-w-0">
+          <Tooltip text={agent.category}>
+            <div className="p-2.5 bg-zinc-900 rounded-xl group-hover:scale-110 group-hover:bg-indigo-500/10 transition-all border border-zinc-800 shrink-0">
+              {agent.icon}
+            </div>
+          </Tooltip>
+          <div className="min-w-0">
+            <h4 className="text-sm font-black text-white uppercase italic tracking-tight truncate">{agent.name}</h4>
+            <p className="text-[9px] text-indigo-400 font-black uppercase tracking-widest truncate">{agent.role}</p>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <Tooltip text={isSpeaking ? "Stop Listening" : "Listen to Agent Bio"}>
+            <button 
+              onClick={(e) => { e.stopPropagation(); speak(`${agent.name}, ${agent.role}. ${agent.description}`); }}
+              className={`p-2 rounded-lg transition-all border ${isSpeaking ? 'bg-indigo-500 text-white border-indigo-400 shadow-[0_0_10px_rgba(99,102,241,0.4)]' : 'bg-zinc-900/50 text-zinc-500 border-zinc-800 hover:border-indigo-500 hover:text-indigo-400'}`}
+            >
+              <Volume2 className={`w-3.5 h-3.5 ${isSpeaking ? 'animate-pulse' : ''}`} />
+            </button>
+          </Tooltip>
+          <Tooltip text="Share Agent Profile">
+            <button 
+              onClick={(e) => { e.stopPropagation(); onShare(); }}
+              className="p-2 rounded-lg bg-zinc-900/50 hover:bg-indigo-500 hover:text-white text-zinc-500 transition-all border border-zinc-800"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+            </button>
+          </Tooltip>
+        </div>
+      </div>
+      <p className="text-[10px] text-zinc-400 font-medium leading-relaxed line-clamp-2">{agent.description}</p>
+    </motion.div>
   );
 };
 
@@ -1243,39 +1386,11 @@ export default function App() {
             <div className="space-y-4 min-h-[400px]">
               <AnimatePresence mode="popLayout">
                 {filteredAgents.map((agent) => (
-                  <motion.div 
+                  <AIAgentCard 
                     key={agent.id} 
-                    layout
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    whileHover={{ x: 5, backgroundColor: 'rgba(255,255,255,0.05)' }}
-                    className="p-4 bg-zinc-800/40 rounded-2xl border border-zinc-800/50 hover:border-indigo-500/40 transition-all group cursor-pointer h-[120px] flex flex-col justify-center"
-                  >
-                    <div className="flex items-center justify-between gap-4 mb-2">
-                      <div className="flex items-center gap-4 min-w-0">
-                        <Tooltip text={agent.category}>
-                          <div className="p-2.5 bg-zinc-900 rounded-xl group-hover:scale-110 group-hover:bg-indigo-500/10 transition-all border border-zinc-800 shrink-0">
-                            {agent.icon}
-                          </div>
-                        </Tooltip>
-                        <div className="min-w-0">
-                          <h4 className="text-sm font-black text-white uppercase italic tracking-tight truncate">{agent.name}</h4>
-                          <p className="text-[9px] text-indigo-400 font-black uppercase tracking-widest truncate">{agent.role}</p>
-                        </div>
-                      </div>
-                      <Tooltip text="Share Agent Profile">
-                        <button 
-                          onClick={(e) => { e.stopPropagation(); handleShareAgent(agent); }}
-                          className="p-2 rounded-lg bg-zinc-900/50 hover:bg-indigo-500 hover:text-white text-zinc-500 transition-all border border-zinc-800"
-                          title="Share Agent"
-                        >
-                          <Share2 className="w-3.5 h-3.5" />
-                        </button>
-                      </Tooltip>
-                    </div>
-                    <p className="text-[10px] text-zinc-400 font-medium leading-relaxed line-clamp-2">{agent.description}</p>
-                  </motion.div>
+                    agent={agent} 
+                    onShare={() => handleShareAgent(agent)} 
+                  />
                 ))}
               </AnimatePresence>
               
